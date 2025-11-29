@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Quinn's Math Training Center</title>
+    <!-- PWA / iOS Optimization Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#1e40af">
+    <meta name="apple-mobile-web-app-title" content="Quinn Math">
+
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #e5e7eb; /* Light grey background */
+            min-height: 100vh;
+            /* Safe area for iOS notched devices */
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .container {
+            /* Max width optimized for mobile view */
+            max-width: 420px;
+        }
+        #app {
+            min-height: 100vh;
+        }
+        /* Custom styles for the TTS conversion process */
+        .loading-animation {
+            border-top-color: transparent;
+            border-radius: 50%;
+            border-width: 4px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        /* Style for solution display (using pre-wrap for math steps) */
+        .solution-box {
+            white-space: pre-wrap;
+            font-family: monospace;
+            text-align: left;
+        }
+
+        /* Enhanced button styles for touch targets */
+        .large-touch-btn {
+             padding-top: 1rem;
+             padding-bottom: 1rem;
+             font-size: 1.125rem; /* text-xl */
+             line-height: 1.75rem;
+             transition: all 0.15s ease-in-out;
+        }
+        .large-touch-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+
+<div id="app" class="container mx-auto max-w-xl bg-white shadow-2xl rounded-none sm:rounded-2xl p-4 sm:p-8 mb-0 sm:mb-10 min-h-screen flex flex-col">
+
+    <header class="pb-4 mb-4 border-b-4 border-blue-500/20 sticky top-0 bg-white z-10">
+        <h1 class="text-3xl font-extrabold text-blue-800">
+            Math Training
+        </h1>
+    </header>
+
+    <!-- Main View Section -->
+    <div id="main-view" class="flex-grow"></div>
+
+    <!-- Hidden audio element for TTS playback -->
+    <audio id="audioPlayer" class="hidden"></audio>
+</div>
+
+<script type="module">
+    // --- Configuration and Data (Unchanged) ---
+
+    // The API Key is left blank, as the Canvas environment will provide it at runtime.
+    const API_KEY = "";
+    const TTS_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${API_KEY}`;
+    // Using 'Puck' voice for English TTS
+    const TTS_VOICE = "Puck";
+
+    // Full text of the Assessment Report for display and TTS (English Only)
+    const ASSESSMENT_REPORT_TEXT = `
+        <h2 class="text-2xl font-bold text-gray-800 mb-4">Quinn's Mathematics Potential Assessment</h2>
+        <p class="mb-3 text-sm text-gray-600">
+            Quinn, your mathematical potential is truly extraordinary. Your capacity for mathematical reasoning is exceptional, evidenced by your ability to mentally solve remarkably complex problems. You possess a rare, powerful innate talent.
+        </p>
+        <p class="mb-3 text-sm text-gray-600">
+            However, every great mind must undergo a crucial transition: moving from dependence on raw talent to mastery through rigorous study—relying on precise formulas, established theorems, detailed calculation steps, and consistent, disciplined training.
+        </p>
+        <p class="mb-3 text-sm text-gray-600">
+            Consider the Jewish people: they constitute a very small fraction of the global population yet account for roughly 25% of all Nobel Science laureates. This incredible success is not attributed to superior innate intelligence, but to a deeply ingrained commitment to the supremacy of codified Law (Torah). This rigorous pursuit of a defined, rational framework enables individuals to transcend the emotional and intellectual "bondage" of mere natural talent, fostering a rational self-management based on training and discipline. It is a shift from relying on innate character to relying on rational self-training.
+        </p>
+        <p class="mb-3 text-sm text-gray-600">
+            We observe that while you excel in every other course, mathematics is where you currently face challenges. Yet, mathematics is arguably the most precise, simple, clean, and rational of all disciplines. It uniquely demands singular truth and logical consistency, distinguishing its beauty from other subjects where ambiguity often exists. For someone with your immense, inherent talent, Quinn, mathematics is the absolute easiest subject for you to master.
+        </p>
+        <p class="text-lg font-semibold text-blue-700 mt-5 pt-3 border-t border-blue-100">
+            Today, we begin our training by reviewing Algebraic Equations. Remember this principle: **Discipline unlocks potential.**
+        </p>
+    `;
+
+    // 10 Solved Examples (Suitable for 7th Grade Algebra - Solving Linear Equations)
+    const solvedExamples = [
+        {
+            equation: '2x + 5 = 15',
+            solution: '2x = 15 - 5 \\\\ 2x = 10 \\\\ x = 10 / 2 \\\\ x = 5',
+            answer: 'x = 5',
+            concept: 'Basic Two-Step Equation (Addition/Multiplication)'
+        },
+        {
+            equation: '3(y - 2) = 9',
+            solution: '3y - 6 = 9 \\\\ 3y = 9 + 6 \\\\ 3y = 15 \\\\ y = 15 / 3 \\\\ y = 5',
+            answer: 'y = 5',
+            concept: 'Distributive Property'
+        },
+        {
+            equation: 'z/4 - 1 = 5',
+            solution: 'z/4 = 5 + 1 \\\\ z/4 = 6 \\\\ z = 6 * 4 \\\\ z = 24',
+            answer: 'z = 24',
+            concept: 'Equation with Division'
+        },
+        {
+            equation: '5a + 3 = 2a + 12',
+            solution: '5a - 2a = 12 - 3 \\\\ 3a = 9 \\\\ a = 9 / 3 \\\\ a = 3',
+            answer: 'a = 3',
+            concept: 'Variables on Both Sides'
+        },
+        {
+            equation: '4(b + 1) = 2b + 8',
+            solution: '4b + 4 = 2b + 8 \\\\ 4b - 2b = 8 - 4 \\\\ 2b = 4 \\\\ b = 4 / 2 \\\\ b = 2',
+            answer: 'b = 2',
+            concept: 'Distributive Property with Variables on Both Sides'
+        },
+        {
+            equation: '10 - 3c = 1',
+            solution: '-3c = 1 - 10 \\\\ -3c = -9 \\\\ c = -9 / -3 \\\\ c = 3',
+            answer: 'c = 3',
+            concept: 'Handling Negative Coefficients'
+        },
+        {
+            equation: 'p/2 + 7 = 11',
+            solution: 'p/2 = 11 - 7 \\\\ p/2 = 4 \\\\ p = 4 * 2 \\\\ p = 8',
+            answer: 'p = 8',
+            concept: 'Fractional Coefficient'
+        },
+        {
+            equation: '7(t - 1) = 0',
+            solution: '7t - 7 = 0 \\\\ 7t = 7 \\\\ t = 7 / 7 \\\\ t = 1',
+            answer: 't = 1',
+            concept: 'Zero Product Property Concept'
+        },
+        {
+            equation: '20 - 4(k + 3) = 0',
+            solution: '20 - 4k - 12 = 0 \\\\ 8 - 4k = 0 \\\\ -4k = -8 \\\\ k = 2',
+            answer: 'k = 2',
+            concept: 'Combining Like Terms and Distributive Property'
+        },
+        {
+            equation: 'm - 1/3 = 5/3',
+            solution: 'm = 5/3 + 1/3 \\\\ m = 6/3 \\\\ m = 2',
+            answer: 'm = 2',
+            concept: 'Equations with Fractions'
+        }
+    ];
+
+    // 60 Multiple Choice Questions (Initial Data) - unchanged
+    const INITIAL_QUIZ_DATA = [
+        // --- Q1-Q20: Easy (Basic Two-Step) ---
+        { equation: '3x + 1 = 10', options: ['x = 4', 'x = 3', 'x = 2', 'x = 1'], answer: 'x = 3', hint: 'Subtract 1, then divide by 3.', solution: '3x = 9 \\\\ x = 3' },
+        { equation: '2y - 5 = 15', options: ['y = 5', 'y = 10', 'y = 15', 'y = 20'], answer: 'y = 10', hint: 'Add 5, then divide by 2.', solution: '2y = 20 \\\\ y = 10' },
+        { equation: 'z/4 - 1 = 5', options: ['z = 16', 'z = 24', 'z = 20', 'z = 12'], answer: 'z = 24', hint: 'Add 1, then multiply by 4.', solution: 'z/4 = 6 \\\\ z = 24' },
+        { equation: '10 - k = 15', options: ['k = -5', 'k = 5', 'k = -25', 'k = 25'], answer: 'k = -5', hint: 'Isolate -k first.', solution: '-k = 5 \\\\ k = -5' },
+        { equation: '5a + 3 = 18', options: ['a = 3', 'a = 4', 'a = 5', 'a = 6'], answer: 'a = 3', hint: 'Subtract 3, then divide by 5.', solution: '5a = 15 \\\\ a = 3' },
+        { equation: '7b - 1 = 13', options: ['b = 1', 'b = 2', 'b = 3', 'b = 4'], answer: 'b = 2', hint: 'Add 1, then divide by 7.', solution: '7b = 14 \\\\ b = 2' },
+        { equation: 'm/3 + 2 = 8', options: ['m = 18', 'm = 12', 'm = 6', 'm = 9'], answer: 'm = 18', hint: 'Subtract 2, then multiply by 3.', solution: 'm/3 = 6 \\\\ m = 18' },
+        { equation: '9t + 4 = 40', options: ['t = 3', 't = 4', 't = 5', 't = 6'], answer: 't = 4', hint: 'Subtract 4, then divide by 9.', solution: '9t = 36 \\\\ t = 4' },
+        { equation: '-4x + 6 = -10', options: ['x = 4', 'x = -4', 'x = 1', 'x = -1'], answer: 'x = 4', hint: 'Subtract 6, then divide by -4.', solution: '-4x = -16 \\\\ x = 4' },
+        { equation: '0.5x + 1 = 3', options: ['x = 2', 'x = 4', 'x = 6', 'x = 8'], answer: 'x = 4', hint: 'Subtract 1, then multiply by 2.', solution: '0.5x = 2 \\\\ x = 4' },
+        { equation: '12 - 2y = 4', options: ['y = 4', 'y = 8', 'y = 12', 'y = 16'], answer: 'y = 4', hint: 'Subtract 12, then divide by -2.', solution: '-2y = -8 \\\\ y = 4' },
+        { equation: 'p/2 + 7 = 11', options: ['p = 4', 'p = 6', 'p = 8', 'p = 10'], answer: 'p = 8', hint: 'Subtract 7, then multiply by 2.', solution: 'p/2 = 4 \\\\ p = 8' },
+        { equation: '1/4 x + 3 = 5', options: ['x = 2', 'x = 4', 'x = 8', 'x = 12'], answer: 'x = 8', hint: 'Subtract 3, then multiply by 4.', solution: '1/4 x = 2 \\\\ x = 8' },
+        { equation: '3k - 15 = 0', options: ['k = 3', 'k = 4', 'k = 5', 'k = 6'], answer: 'k = 5', hint: 'Add 15, then divide by 3.', solution: '3k = 15 \\\\ k = 5' },
+        { equation: '1 - 5c = 6', options: ['c = 1', 'c = -1', 'c = 5', 'c = -5'], answer: 'c = -1', hint: 'Subtract 1, then divide by -5.', solution: '-5c = 5 \\\\ c = -1' },
+        { equation: 'x/5 = -3', options: ['x = 15', 'x = -15', 'x = 5', 'x = -5'], answer: 'x = -15', hint: 'Multiply by 5.', solution: 'x = -3 * 5 \\\\ x = -15' },
+        { equation: '9 - 6x = 3', options: ['x = 1', 'x = -1', 'x = 2', 'x = -2'], answer: 'x = 1', hint: 'Subtract 9, then divide by -6.', solution: '-6x = -6 \\\\ x = 1' },
+        { equation: '5 - 2n = 11', options: ['n = 3', 'n = -3', 'n = 8', 'n = -8'], answer: 'n = -3', hint: 'Subtract 5, then divide by -2.', solution: '-2n = 6 \\\\ n = -3' },
+        { equation: '13 = 3x + 1', options: ['x = 4', 'x = 5', 'x = 6', 'x = 7'], answer: 'x = 4', hint: 'Subtract 1, then divide by 3.', solution: '12 = 3x \\\\ x = 4' },
+        { equation: 'm/7 - 2 = -1', options: ['m = 7', 'm = -7', 'm = 1', 'm = 0'], answer: 'm = 7', hint: 'Add 2, then multiply by 7.', solution: 'm/7 = 1 \\\\ m = 7' },
+
+        // --- Q21-Q40: Medium (Distributive Property, Variables on Both Sides) ---
+        { equation: '4(z + 1) = 20', options: ['z = 3', 'z = 4', 'z = 5', 'z = 6'], answer: 'z = 4', hint: 'Divide by 4, then subtract 1.', solution: 'z + 1 = 5 \\\\ z = 4' },
+        { equation: '5c + 8 = 3c + 18', options: ['c = 5', 'c = 10', 'c = 13', 'c = 26'], answer: 'c = 5', hint: 'Move 3c left and 8 right.', solution: '2c = 10 \\\\ c = 5' },
+        { equation: '2(d - 3) = 14', options: ['d = 7', 'd = 10', 'd = 13', 'd = 16'], answer: 'd = 10', hint: 'Divide by 2, then add 3.', solution: 'd - 3 = 7 \\\\ d = 10' },
+        { equation: '5p + 2 = 4p - 3', options: ['p = -5', 'p = 5', 'p = 1', 'p = -1'], answer: 'p = -5', hint: 'Collect p terms left and constants right.', solution: 'p = -5' },
+        { equation: '10t + 3 = 7t + 12', options: ['t = 3', 't = 5', 't = 7', 't = 9'], answer: 't = 3', hint: 'Move 7t left and 3 right.', solution: '3t = 9 \\\\ t = 3' },
+        { equation: '2(p + 5) = 3p + 1', options: ['p = 9', 'p = -9', 'p = 10', 'p = 1'], answer: 'p = 9', hint: 'Distribute 2 first.', solution: '2p + 10 = 3p + 1 \\\\ 9 = p' },
+        { equation: '20 - 5k = 5', options: ['k = 3', 'k = 4', 'k = 5', 'k = 6'], answer: 'k = 3', hint: 'Subtract 20, then divide by -5.', solution: '-5k = -15 \\\\ k = 3' },
+        { equation: '3(m - 4) + 2m = 8', options: ['m = 4', 'm = 5', 'm = 6', 'm = 7'], answer: 'm = 4', hint: 'Distribute 3, then combine m terms.', solution: '3m - 12 + 2m = 8 \\\\ 5m = 20 \\\\ m = 4' },
+        { equation: '6(b - 2) = 4b', options: ['b = 3', 'b = 4', 'b = 6', 'b = 8'], answer: 'b = 6', hint: 'Distribute 6, then collect b terms.', solution: '6b - 12 = 4b \\\\ 2b = 12 \\\\ b = 6' },
+        { equation: '1 - 5c = -9', options: ['c = 2', 'c = -2', 'c = 10', 'c = -10'], answer: 'c = 2', hint: 'Subtract 1, then divide by -5.', solution: '-5c = -10 \\\\ c = 2' },
+        { equation: '3(x + 5) = 4x + 10', options: ['x = 5', 'x = -5', 'x = 25', 'x = -25'], answer: 'x = 5', hint: 'Distribute 3, then collect x terms.', solution: '3x + 15 = 4x + 10 \\\\ 5 = x' },
+        { equation: '18 - 2(y + 3) = 10', options: ['y = 1', 'y = 2', 'y = 3', 'y = 4'], answer: 'y = 1', hint: 'Simplify the left side first.', solution: '18 - 2y - 6 = 10 \\\\ 12 - 2y = 10 \\\\ -2y = -2 \\\\ y = 1' },
+        { equation: '1/2 y + 4 = 1/4 y + 5', options: ['y = 2', 'y = 4', 'y = 6', 'y = 8'], answer: 'y = 4', hint: 'Subtract 1/4 y and 4 from both sides.', solution: '1/4 y = 1 \\\\ y = 4' },
+        { equation: '15 - 3(z + 2) = 0', options: ['z = 3', 'z = 4', 'z = 5', 'z = 6'], answer: 'z = 3', hint: 'Distribute -3.', solution: '15 - 3z - 6 = 0 \\\\ 9 - 3z = 0 \\\\ 9 = 3z \\\\ z = 3' },
+        { equation: '10 - (2m - 5) = 1', options: ['m = 7', 'm = -7', 'm = 4', 'm = -4'], answer: 'm = 7', hint: 'Remember to distribute the negative sign.', solution: '10 - 2m + 5 = 1 \\\\ 15 - 2m = 1 \\\\ 14 = 2m \\\\ m = 7' },
+        { equation: '7 + 2p/5 = 11', options: ['p = 5', 'p = 10', 'p = 15', 'p = 20'], answer: 'p = 10', hint: 'Subtract 7, then multiply by 5/2.', solution: '2p/5 = 4 \\\\ 2p = 20 \\\\ p = 10' },
+        { equation: '3(c - 1) = 9(c + 1)', options: ['c = -2', 'c = 2', 'c = -3', 'c = 3'], answer: 'c = -2', hint: 'Distribute both sides.', solution: '3c - 3 = 9c + 9 \\\\ -12 = 6c \\\\ c = -2' },
+        { equation: '4b - 1 = 4b + 10', options: ['b = 0', 'b = 1', 'No Solution', 'Infinite Solutions'], answer: 'No Solution', hint: 'What happens to the variable terms?', solution: '4b - 4b = 10 + 1 \\\\ 0 = 11 \\\\ No Solution' },
+        { equation: '2(4x - 3) = 10', options: ['x = 1', 'x = 2', 'x = 3', 'x = 4'], answer: 'x = 2', hint: 'Distribute 2 or divide by 2 first.', solution: '8x - 6 = 10 \\\\ 8x = 16 \\\\ x = 2' },
+        { equation: 'x - 5/6 = 1/6', options: ['x = 1', 'x = 5/6', 'x = 1/6', 'x = 0'], answer: 'x = 1', hint: 'Add 5/6 to both sides.', solution: 'x = 1/6 + 5/6 \\\\ x = 6/6 \\\\ x = 1' },
+
+        // --- Q41-Q60: Harder (Fractions, Decimals, Complex Grouping, Special Cases) ---
+        { equation: 'x/2 + x/3 = 5', options: ['x = 3', 'x = 6', 'x = 5', 'x = 10'], answer: 'x = 6', hint: 'Find the common denominator (6) and combine terms.', solution: '3x/6 + 2x/6 = 5 \\\\ 5x/6 = 5 \\\\ 5x = 30 \\\\ x = 6' },
+        { equation: 'y/2 - 1/3 = 1/6', options: ['y = 1', 'y = 2', 'y = 0.5', 'y = 1.5'], answer: 'y = 1', hint: 'Multiply by the LCM (6).', solution: '3y - 2 = 1 \\\\ 3y = 3 \\\\ y = 1' },
+        { equation: '4(x + 2) = 2(2x + 4)', options: ['x = 0', 'x = 1', 'No Solution', 'Infinite Solutions'], answer: 'Infinite Solutions', hint: 'Simplify both sides.', solution: '4x + 8 = 4x + 8 \\\\ Infinite Solutions' },
+        { equation: '0.4k + 1.2 = 2', options: ['k = 2', 'k = 0.8', 'k = 4', 'k = 6'], answer: 'k = 2', hint: 'Subtract 1.2, then divide by 0.4.', solution: '0.4k = 0.8 \\\\ k = 2' },
+        { equation: '3(t + 1) - 5 = 2(t + 4)', options: ['t = 5', 't = 10', 't = -5', 't = -10'], answer: 't = 10', hint: 'Distribute, combine terms, then solve.', solution: '3t - 2 = 2t + 8 \\\\ t = 10' },
+        { equation: '5 + 2/3 n = 1', options: ['n = 3', 'n = -3', 'n = 6', 'n = -6'], answer: 'n = -6', hint: 'Subtract 5, then multiply by 3/2.', solution: '2/3 n = -4 \\\\ 2n = -12 \\\\ n = -6' },
+        { equation: '3/4 (m - 1) = 9', options: ['m = 10', 'm = 13', 'm = 15', 'm = 18'], answer: 'm = 13', hint: 'Multiply by 4/3 first.', solution: 'm - 1 = 12 \\\\ m = 13' },
+        { equation: 'z/5 - z/10 = 1/2', options: ['z = 1', 'z = 5', 'z = 10', 'z = 2'], answer: 'z = 5', hint: 'Find LCM (10) and simplify the fractions.', solution: '2z/10 - z/10 = 5/10 \\\\ z/10 = 5/10 \\\\ z = 5' },
+        { equation: '-(x + 5) = 2x + 1', options: ['x = -2', 'x = 2', 'x = -3', 'x = 3'], answer: 'x = -2', hint: 'Distribute the negative sign.', solution: '-x - 5 = 2x + 1 \\\\ -6 = 3x \\\\ x = -2' },
+        { equation: '10x - [3x + 2(x - 1)] = 17', options: ['x = 3', 'x = 4', 'x = 5', 'x = 6'], answer: 'x = 3', hint: 'Simplify inside the brackets first.', solution: '10x - [3x + 2x - 2] = 17 \\\\ 10x - 5x + 2 = 17 \\\\ 5x = 15 \\\\ x = 3' },
+        { equation: '0.1(y - 3) = 0.5', options: ['y = 5', 'y = 8', 'y = 10', 'y = 2'], answer: 'y = 8', hint: 'Divide by 0.1 or multiply by 10.', solution: 'y - 3 = 5 \\\\ y = 8' },
+        { equation: '1/2 (4k + 6) = 2k + 3', options: ['k = 0', 'k = 1', 'No Solution', 'Infinite Solutions'], answer: 'Infinite Solutions', hint: 'Simplify the left side.', solution: '2k + 3 = 2k + 3 \\\\ Infinite Solutions' },
+        { equation: '(3x + 1)/4 = 7', options: ['x = 7', 'x = 9', 'x = 11', 'x = 25'], answer: 'x = 9', hint: 'Multiply by 4, then solve.', solution: '3x + 1 = 28 \\\\ 3x = 27 \\\\ x = 9' },
+        { equation: '4(p + 1) - p = 3(p + 2)', options: ['p = 0', 'p = 1', 'No Solution', 'Infinite Solutions'], answer: 'No Solution', hint: 'Simplify both sides.', solution: '3p + 4 = 3p + 6 \\\\ 4 = 6 \\\\ No Solution' },
+        { equation: 'm - 0.75m = 10', options: ['m = 10', 'm = 20', 'm = 30', 'm = 40'], answer: 'm = 40', hint: 'Combine the m terms (0.25m).', solution: '0.25m = 10 \\\\ m = 40' },
+        { equation: '2(5 - c) + 3c = 15', options: ['c = 5', 'c = 3', 'c = -5', 'c = -3'], answer: 'c = 5', hint: 'Distribute 2, then combine c terms.', solution: '10 - 2c + 3c = 15 \\\\ 10 + c = 15 \\\\ c = 5' },
+        { equation: '(a + 1)/3 - a/6 = 1/2', options: ['a = 1', 'a = 2', 'a = 3', 'a = -1'], answer: 'a = 1', hint: 'Multiply by LCM (6) to clear fractions.', solution: '2(a + 1) - a = 3 \\\\ 2a + 2 - a = 3 \\\\ a + 2 = 3 \\\\ a = 1' },
+        { equation: '5y - 2(y + 3) = 0', options: ['y = 1', 'y = 2', 'y = 3', 'y = 4'], answer: 'y = 2', hint: 'Distribute -2, then solve.', solution: '5y - 2y - 6 = 0 \\\\ 3y = 6 \\\\ y = 2' },
+        { equation: '4/5 (b - 5) = -8', options: ['b = -5', 'b = 5', 'b = -10', 'b = 10'], answer: 'b = -5', hint: 'Multiply by the reciprocal (5/4).', solution: 'b - 5 = -8 * 5/4 \\\\ b - 5 = -10 \\\\ b = -5' },
+        { equation: '2(k + 3) = 2(k + 3) + 1', options: ['k = 0', 'k = 1', 'No Solution', 'Infinite Solutions'], answer: 'No Solution', hint: 'What happens when you subtract 2(k + 3) from both sides?', solution: '2k + 6 = 2k + 7 \\\\ 6 = 7 \\\\ No Solution' },
+        { equation: '0.5(10x - 4) = 4', options: ['x = 1', 'x = 1.2', 'x = 2', 'x = 2.4'], answer: 'x = 1.2', hint: 'Distribute 0.5.', solution: '5x - 2 = 4 \\\\ 5x = 6 \\\\ x = 6/5 \\\\ x = 1.2' },
+        { equation: 'x - 1/2 = 2/3 x + 1/3', options: ['x = 2.5', 'x = 3.5', 'x = 1.5', 'x = 0.5'], answer: 'x = 2.5', hint: 'Collect x terms on the left and constants on the right.', solution: 'x - 2/3 x = 1/3 + 1/2 \\\\ 1/3 x = 2/6 + 3/6 \\\\ 1/3 x = 5/6 \\\\ x = 5/2 \\\\ x = 2.5' },
+        { equation: '3(2x - 1) - 4x = 13', options: ['x = 6', 'x = 8', 'x = 10', 'x = 12'], answer: 'x = 8', hint: 'Distribute 3 and combine x terms.', solution: '6x - 3 - 4x = 13 \\\\ 2x = 16 \\\\ x = 8' },
+        { equation: '5 - (4 + 3y) = 8', options: ['y = -3', 'y = 3', 'y = 5', 'y = -5'], answer: 'y = -7/3', hint: 'Simplify the left side, distribute the negative.', solution: '5 - 4 - 3y = 8 \\\\ 1 - 3y = 8 \\\\ -3y = 7 \\\\ y = -7/3' },
+        { equation: '2.5(t + 2) = 10', options: ['t = 2', 't = 4', 't = 6', 't = 8'], answer: 't = 2', hint: 'Divide by 2.5, then subtract 2.', solution: 't + 2 = 4 \\\\ t = 2' },
+        { equation: '1/3 (x - 2) = 1/6 x', options: ['x = 4', 'x = 6', 'x = 8', 'x = 10'], answer: 'x = 4', hint: 'Multiply all by LCM (6).', solution: '2(x - 2) = x \\\\ 2x - 4 = x \\\\ x = 4' },
+        { equation: '5(m - 1) + 2(m + 1) = 10', options: ['m = 1', 'm = 13/7', 'm = 2', 'm = 1.5'], answer: 'm = 13/7', hint: 'Distribute, combine terms.', solution: '5m - 5 + 2m + 2 = 10 \\\\ 7m - 3 = 10 \\\\ 7m = 13 \\\\ m = 13/7' },
+        { equation: '20 - 3[2 - (x - 1)] = 5', options: ['x = -2', 'x = 2', 'x = 6', 'x = -6'], answer: 'x = -2', hint: 'Work from the inner parenthesis outwards.', solution: '20 - 3[2 - x + 1] = 5 \\\\ 20 - 3[3 - x] = 5 \\\\ 20 - 9 + 3x = 5 \\\\ 11 + 3x = 5 \\\\ 3x = -6 \\\\ x = -2' },
+        { equation: '7x + 10 = 7x - 5', options: ['x = 0', 'x = 1', 'No Solution', 'Infinite Solutions'], answer: 'No Solution', hint: 'Subtract 7x from both sides.', solution: '10 = -5 \\\\ No Solution' },
+        { equation: '5x/4 - 1/2 = 2', options: ['x = 1', 'x = 2', 'x = 3', 'x = 4'], answer: 'x = 2', hint: 'Multiply all by LCM (4).', solution: '5x - 2 = 8 \\\\ 5x = 10 \\\\ x = 2' },
+    ];
+
+    // --- State Variables ---
+    let currentQuestionIndex = 0;
+    let userAnswers = []; // Holds answers for the current session
+    let quizStarted = false;
+    let quizQuestions = []; // Holds the shuffled questions for the current session
+    let countdownInterval = null;
+
+    // --- Core State Management ---
+
+    function setupNewQuiz() {
+        // Shuffle the static data to provide a "new" set of questions
+        quizQuestions = [...INITIAL_QUIZ_DATA].sort(() => Math.random() - 0.5);
+        currentQuestionIndex = 0;
+        userAnswers = new Array(quizQuestions.length).fill(null);
+        quizStarted = false;
+
+        // Clear any running timers
+        if (countdownInterval) {
+            clearInterval(countdownInterval);
+            countdownInterval = null;
+        }
+
+        // Stop any running audio
+        const player = document.getElementById('audioPlayer');
+        player.pause();
+        player.src = '';
+    }
+
+    function resetQuizState() {
+        setupNewQuiz();
+        renderReport(); // Go back to the initial screen
+    }
+
+    // --- Utility Functions for TTS (PCM to WAV conversion) ---
+
+    // Converts base64 to ArrayBuffer
+    function base64ToArrayBuffer(base64) {
+        const binaryString = atob(base64);
+        const len = binaryString.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+            bytes[i] = binaryString.charCodeAt(i);
+        }
+        return bytes.buffer;
+    }
+
+    // Converts PCM 16-bit data to a WAV Blob
+    function pcmToWav(pcm16, sampleRate = 24000) {
+        const numChannels = 1;
+        const bitsPerSample = 16;
+        const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+        const blockAlign = numChannels * (bitsPerSample / 8);
+        const dataLength = pcm16.length * 2; // 16-bit is 2 bytes
+
+        // WAV header size (44 bytes) + data
+        const buffer = new ArrayBuffer(44 + dataLength);
+        const view = new DataView(buffer);
+        let offset = 0;
+
+        function writeString(s) {
+            for (let i = 0; i < s.length; i++) {
+                view.setUint8(offset++, s.charCodeAt(i));
+            }
+        }
+
+        function writeUint32(val) {
+            view.setUint32(offset, val, true); // true for little-endian
+            offset += 4;
+        }
+
+        function writeUint16(val) {
+            view.setUint16(offset, val, true); // true for little-endian
+            offset += 2;
+        }
+
+        // RIFF chunk
+        writeString('RIFF');
+        writeUint32(36 + dataLength); // ChunkSize
+        writeString('WAVE');
+
+        // FMT chunk
+        writeString('fmt ');
+        writeUint32(16); // Subchunk1Size (16 for PCM)
+        writeUint16(1);  // AudioFormat (1 for PCM)
+        writeUint16(numChannels);
+        writeUint32(sampleRate);
+        writeUint32(byteRate);
+        writeUint16(blockAlign);
+        writeUint16(bitsPerSample);
+
+        // DATA chunk
+        writeString('data');
+        writeUint32(dataLength); // Subchunk2Size
+
+        // Write PCM data
+        const dataView = new DataView(buffer, 44);
+        for (let i = 0; i < pcm16.length; i++) {
+            // Data is signed 16-bit, setInt16 handles this
+            dataView.setInt16(i * 2, pcm16[i], true);
+        }
+
+        return new Blob([buffer], { type: 'audio/wav' });
+    }
+
+    // Plays the audio blob
+    function playAudio(audioUrl, callback) {
+        const player = document.getElementById('audioPlayer');
+        if (player) {
+            // Clear previous listener
+            player.onended = null;
+
+            if (callback) {
+                // Attach new listener for automatic advancement
+                player.onended = callback;
+            }
+
+            player.src = audioUrl;
+            player.play().catch(e => console.error("Audio playback error:", e));
+        }
+    }
+
+    // --- TTS API Call ---
+    async function fetchAndPlayTTS(text, loaderId, callback = null) {
+        const audioPlayer = document.getElementById('audioPlayer');
+        audioPlayer.pause();
+        audioPlayer.src = '';
+
+        const loader = document.getElementById(loaderId);
+        const originalHTML = loader.innerHTML;
+        const buttonWasDisabled = loader.disabled;
+
+        if (loader) {
+            loader.innerHTML = `
+                <div class="inline-block h-5 w-5 border-4 border-white-500 loading-animation"></div>
+                <span class="ml-2 text-white">Generating audio...</span>
+            `;
+            loader.disabled = true;
+        }
+
+        const payload = {
+            contents: [{ parts: [{ text: text }] }],
+            generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                    voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: TTS_VOICE }
+                    }
+                }
+            },
+            model: "gemini-2.5-flash-preview-tts"
+        };
+
+        let response = null;
+        const maxRetries = 5;
+        let delay = 1000;
+
+        for (let attempt = 0; attempt < maxRetries; attempt++) {
+            try {
+                response = await fetch(TTS_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.status === 429) {
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                    continue;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`API response error: ${response.statusText}`);
+                }
+
+                break;
+            } catch (error) {
+                console.error(`Attempt ${attempt + 1} failed:`, error);
+                if (attempt < maxRetries - 1) {
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                } else {
+                    if (loader) {
+                         loader.innerHTML = `TTS Failed`;
+                         loader.disabled = false;
+                    }
+                    return;
+                }
+            }
+        }
+
+        if (!response) {
+             if (loader) {
+                 loader.innerHTML = `TTS Failed`;
+                 loader.disabled = false;
+             }
+             return;
+        }
+
+        try {
+            const result = await response.json();
+            const part = result?.candidates?.[0]?.content?.parts?.[0];
+            const audioData = part?.inlineData?.data;
+            const mimeType = part?.inlineData?.mimeType;
+
+            if (audioData && mimeType && mimeType.startsWith("audio/")) {
+                const sampleRateMatch = mimeType.match(/rate=(\d+)/);
+                const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1], 10) : 24000;
+
+                const pcmData = base64ToArrayBuffer(audioData);
+                const pcm16 = new Int16Array(pcmData);
+
+                const wavBlob = pcmToWav(pcm16, sampleRate);
+                const audioUrl = URL.createObjectURL(wavBlob);
+
+                playAudio(audioUrl, callback); // Pass callback to playAudio
+            } else {
+                console.error("Invalid TTS response structure or missing audio data.");
+            }
+        } catch (e) {
+            console.error("Error processing TTS response:", e);
+        } finally {
+            // Restore button state, but only if it wasn't the final report button
+            // The final report button is controlled separately.
+            if (loader && loader.id !== 'tts-report-btn') {
+                 loader.innerHTML = originalHTML;
+                 loader.disabled = buttonWasDisabled;
+            }
+        }
+    }
+
+
+    // --- View Rendering Functions ---
+
+    function renderReport() {
+        const mainView = document.getElementById('main-view');
+        mainView.innerHTML = `
+            <div class="p-4 bg-blue-50 rounded-xl shadow-inner mb-6">
+                ${ASSESSMENT_REPORT_TEXT}
+            </div>
+            
+            <div class="mt-4 flex flex-col space-y-4">
+                <button id="tts-loader" class="large-touch-btn flex items-center justify-center bg-blue-600 text-white font-bold rounded-xl shadow-lg hover:bg-blue-700 active:shadow-none active:translate-y-0.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                    </svg>
+                    Read Report
+                </button>
+                <button id="skip-tts" class="large-touch-btn bg-gray-300 text-gray-800 font-bold rounded-xl shadow-md hover:bg-gray-400 active:shadow-none active:translate-y-0.5">
+                    Skip Reading & View Examples
+                </button>
+                <button id="skip-all" class="large-touch-btn bg-green-600 text-white font-bold rounded-xl shadow-lg hover:bg-green-700 active:shadow-none active:translate-y-0.5">
+                    Skip All & Start Quiz
+                </button>
+            </div>
+
+            <!-- Solved Examples will appear after skipping -->
+            <div id="examples-container" class="hidden"></div>
+        `;
+
+        // Auto-advance to examples after TTS completes
+        document.getElementById('tts-loader').addEventListener('click', () => {
+             const parser = new DOMParser();
+             const doc = parser.parseFromString(ASSESSMENT_REPORT_TEXT, 'text/html');
+             const plainText = doc.body.textContent.trim().replace(/\s\s+/g, ' ');
+
+             fetchAndPlayTTS(plainText, 'tts-loader', renderExamples);
+        });
+        document.getElementById('skip-tts').addEventListener('click', renderExamples);
+        document.getElementById('skip-all').addEventListener('click', () => {
+            quizStarted = true;
+            renderQuiz();
+        });
+    }
+
+    function renderExamples() {
+        const container = document.getElementById('examples-container');
+        if (!container) return;
+
+        // Hide the initial report panel and buttons
+        const reportPanel = document.getElementById('main-view').querySelector('.p-4.bg-blue-50');
+        const buttonsPanel = document.getElementById('main-view').querySelector('.mt-4.flex.flex-col.space-y-4');
+        if (reportPanel) reportPanel.classList.add('hidden');
+        if (buttonsPanel) buttonsPanel.classList.add('hidden');
+
+        let examplesHTML = `
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 mt-4 border-b pb-2">10 Solved Examples</h2>
+            <p class="mb-5 text-sm text-gray-600">Review the process. Rational training requires following every logical step. (<span class="text-red-600 font-bold">Starting practice in 5 seconds.</span>)</p>
+        `;
+
+        solvedExamples.forEach((example, index) => {
+            const formattedSolution = example.solution.replace(/\\\\/g, '\n');
+
+            examplesHTML += `
+                <div class="bg-white border border-gray-200 p-4 rounded-xl shadow-lg mb-4">
+                    <h3 class="text-lg font-semibold text-blue-700 mb-1">Example ${index + 1}: <span class="text-gray-800">${example.equation}</span></h3>
+                    <p class="text-xs font-medium text-gray-500 mb-3">${example.concept}</p>
+                    <div class="space-y-3">
+                        <div>
+                            <p class="font-bold text-sm text-gray-700">Steps:</p>
+                            <pre class="bg-gray-100 p-2 rounded text-xs solution-box">${formattedSolution}</pre>
+                        </div>
+                        <div>
+                            <p class="font-bold text-sm text-gray-700">Answer:</p>
+                            <p class="bg-green-100 text-green-800 p-2 rounded font-mono text-sm">${example.answer}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+
+        examplesHTML += `
+            <div class="mt-6 p-4 bg-yellow-100 rounded-xl text-center shadow-md">
+                <p class="text-base font-semibold text-yellow-800">Review complete. Starting Practice Quiz in <span id="countdown" class="font-extrabold">5</span> seconds...</p>
+                <button id="skip-countdown" class="text-sm text-yellow-700 hover:underline mt-2">Click here to start immediately</button>
+            </div>
+        `;
+
+        container.innerHTML = examplesHTML;
+        container.classList.remove('hidden');
+
+        // Auto-advance logic
+        let countdown = 5;
+        const startQuizAuto = () => {
+            quizStarted = true;
+            renderQuiz();
+        };
+
+        const updateCountdown = () => {
+            countdown--;
+            const countdownEl = document.getElementById('countdown');
+            if (countdownEl) countdownEl.textContent = countdown;
+            if (countdown <= 0) {
+                clearInterval(countdownInterval);
+                countdownInterval = null;
+                startQuizAuto();
+            }
+        };
+
+        // Clear existing interval just in case
+        if (countdownInterval) clearInterval(countdownInterval);
+        countdownInterval = setInterval(updateCountdown, 1000);
+
+        document.getElementById('skip-countdown').addEventListener('click', () => {
+             if (countdownInterval) clearInterval(countdownInterval);
+             countdownInterval = null;
+             startQuizAuto();
+        });
+    }
+
+    function renderQuiz() {
+        if (!quizStarted) return renderReport();
+
+        const mainView = document.getElementById('main-view');
+        mainView.innerHTML = `
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 mt-2">
+                Practice Equations
+            </h2>
+            <p class="text-lg text-blue-600 font-semibold mb-4">Question <span id="current-q-num">${currentQuestionIndex + 1}</span> of ${quizQuestions.length}</p>
+
+            <div id="quiz-area" class="flex-grow"></div>
+            
+            <!-- Fixed/Sticky Navigation at the bottom for mobile UX -->
+            <div id="quiz-nav" class="sticky bottom-0 left-0 right-0 p-4 -mx-4 bg-white border-t-2 border-gray-200">
+                <div class="flex justify-between space-x-3">
+                    <button id="prev-q-btn" class="flex-1 large-touch-btn bg-gray-300 text-gray-800 font-bold rounded-xl shadow-md disabled:opacity-50 hover:bg-gray-400">
+                        &larr; Previous
+                    </button>
+                    <button id="next-q-btn" class="flex-1 large-touch-btn bg-blue-600 text-white font-bold rounded-xl shadow-lg hover:bg-blue-700">
+                        Next &rarr;
+                    </button>
+                </div>
+                <button id="submit-quiz-btn" class="w-full mt-4 large-touch-btn bg-red-600 text-white font-bold rounded-xl shadow-lg hover:bg-red-700 hidden">
+                    Submit Quiz & Get Assessment
+                </button>
+            </div>
+        `;
+
+        renderQuestion(currentQuestionIndex);
+
+        document.getElementById('prev-q-btn').addEventListener('click', () => navigateQuestion(-1));
+        document.getElementById('next-q-btn').addEventListener('click', () => navigateQuestion(1));
+        document.getElementById('submit-quiz-btn').addEventListener('click', showResult);
+    }
+
+    function navigateQuestion(direction) {
+        if (direction === -1 && currentQuestionIndex > 0) {
+            currentQuestionIndex--;
+        } else if (direction === 1 && currentQuestionIndex < quizQuestions.length - 1) {
+            currentQuestionIndex++;
+        }
+        renderQuizButtons();
+        renderQuestion(currentQuestionIndex);
+        document.getElementById('current-q-num').textContent = currentQuestionIndex + 1;
+    }
+
+    function renderQuizButtons() {
+        const prevBtn = document.getElementById('prev-q-btn');
+        const nextBtn = document.getElementById('next-q-btn');
+        const submitBtn = document.getElementById('submit-quiz-btn');
+
+        if (prevBtn) prevBtn.disabled = currentQuestionIndex === 0;
+        if (nextBtn) nextBtn.disabled = currentQuestionIndex === quizQuestions.length - 1;
+
+        // Hide Next button and show Submit button on the last question
+        if (submitBtn && nextBtn) {
+            const isLastQuestion = currentQuestionIndex === quizQuestions.length - 1;
+            nextBtn.classList.toggle('hidden', isLastQuestion);
+            submitBtn.classList.toggle('hidden', !isLastQuestion);
+        }
+    }
+
+    function renderQuestion(index) {
+        const q = quizQuestions[index];
+        const quizArea = document.getElementById('quiz-area');
+        const savedAnswer = userAnswers[index];
+
+        let qHTML = `
+            <div class="bg-gray-50 p-4 rounded-xl border border-gray-200 shadow-xl mb-4">
+                <p class="text-xl font-mono text-gray-900 mb-5 text-center p-2 bg-blue-100/50 rounded-lg">
+                    Solve: <strong>${q.equation}</strong>
+                </p>
+
+                <div class="space-y-3" id="options-container">
+                    ${q.options.map(option => `
+                        <button
+                            data-value="${option}"
+                            class="option-btn w-full text-left py-4 px-4 rounded-xl border-2 large-touch-btn transition duration-200 ease-in-out shadow-md
+                            ${savedAnswer === option
+                                ? 'bg-green-200 border-green-600 font-bold text-gray-900 shadow-lg'
+                                : 'bg-white border-gray-300 hover:bg-gray-100 hover:shadow-lg'}">
+                            ${option}
+                        </button>
+                    `).join('')}
+                </div>
+
+                <div class="mt-6 flex space-x-3">
+                    <button id="hint-btn" class="flex-1 py-3 px-4 bg-yellow-500 hover:bg-yellow-600 text-white font-bold rounded-xl shadow-md">
+                        Hint
+                    </button>
+                    <button id="solution-btn" class="flex-1 py-3 px-4 bg-red-500 hover:bg-red-600 text-white font-bold rounded-xl shadow-md">
+                        Solution
+                    </button>
+                </div>
+
+                <div id="feedback-area" class="mt-4 p-4 rounded-xl border-l-4 hidden"></div>
+            </div>
+        `;
+        quizArea.innerHTML = qHTML;
+
+        // Attach event listeners for options
+        document.querySelectorAll('.option-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => handleAnswer(e.currentTarget.dataset.value));
+        });
+
+        // Attach event listeners for hint/solution
+        document.getElementById('hint-btn').addEventListener('click', () => showFeedback('Hint', q.hint));
+        document.getElementById('solution-btn').addEventListener('click', () => showFeedback('Solution', q.solution));
+    }
+
+    function handleAnswer(selectedAnswer) {
+        userAnswers[currentQuestionIndex] = selectedAnswer;
+
+        // Update UI to reflect selection - Logic for green background
+        document.querySelectorAll('.option-btn').forEach(btn => {
+            const isSelected = btn.dataset.value === selectedAnswer;
+
+            // Remove previous selection classes
+            btn.classList.remove('bg-green-200', 'border-green-600', 'font-bold', 'text-gray-900', 'shadow-lg');
+            btn.classList.remove('bg-white', 'border-gray-300', 'hover:bg-gray-100', 'hover:shadow-lg');
+
+            if (isSelected) {
+                // Apply green styles for selected option
+                btn.classList.add('bg-green-200', 'border-green-600', 'font-bold', 'text-gray-900', 'shadow-lg');
+            } else {
+                // Apply default non-selected styles
+                btn.classList.add('bg-white', 'border-gray-300', 'hover:bg-gray-100', 'hover:shadow-lg');
+            }
+        });
+
+        // Hide hint/solution feedback if visible
+        document.getElementById('feedback-area').classList.add('hidden');
+    }
+
+    function showFeedback(type, content) {
+        const feedbackArea = document.getElementById('feedback-area');
+        if (!feedbackArea) return;
+
+        let style = '';
+        let title = '';
+        let formattedContent = content.replace(/\\\\/g, '\n'); // Use newline for pre tag
+
+        if (type === 'Hint') {
+            style = 'bg-yellow-100 text-yellow-800 border-yellow-500';
+            title = 'Hint:';
+        } else if (type === 'Solution') {
+            style = 'bg-red-100 text-red-800 border-red-500';
+            title = 'Full Solution:';
+        }
+
+        feedbackArea.className = `mt-4 p-4 rounded-xl border-l-4 ${style}`;
+        feedbackArea.innerHTML = `<p class="font-bold mb-1">${title}</p><pre class="text-sm solution-box">${formattedContent}</pre>`;
+        feedbackArea.classList.remove('hidden');
+    }
+
+    function showResult() {
+        const correctCount = userAnswers.reduce((count, answer, index) => {
+            return count + (answer === quizQuestions[index].answer ? 1 : 0);
+        }, 0);
+        const totalQuestions = quizQuestions.length;
+        const scorePercentage = ((correctCount / totalQuestions) * 100).toFixed(0);
+
+        const mainView = document.getElementById('main-view');
+
+        // Final Report Text (English Only)
+        const finalReportText = `
+            <h2 class="text-2xl font-bold text-green-700 mb-4">Quiz Completion Report</h2>
+            <div class="text-center mb-6 p-4 bg-green-50 rounded-xl shadow-md">
+                <p class="text-lg font-semibold text-gray-800">Your Score: <span class="text-4xl font-extrabold text-green-600">${correctCount} / ${totalQuestions}</span> (${scorePercentage}%)</p>
+            </div>
+            <p class="mb-3 text-sm text-gray-700">
+                **Absolutely fantastic work, Quinn!** This score is a powerful testament to your immediate application of the principles we reviewed. You moved from natural talent to executing precise steps, and your success is the reward. Every correct step you took today is a disciplined action, strengthening the foundation of your mathematical mastery.
+            </p>
+            <p class="mb-4 text-sm text-gray-700">
+                We are incredibly proud of your focus and effort. This exercise proves, beyond a doubt, that your exceptional intellect paired with disciplined practice makes mathematics your easiest subject. Keep practicing the steps and logic—that is the key to unlimited potential.
+            </p>
+            <div class="mt-6">
+                <h3 class="text-xl font-semibold text-blue-700 mb-3 border-b pb-1">Answer Review</h3>
+                <ul class="space-y-3 max-h-[30vh] overflow-y-auto pr-2">
+                    ${quizQuestions.map((q, index) => {
+                        const userAns = userAnswers[index] || 'No Answer';
+                        const isCorrect = userAns === q.answer;
+                        const statusClass = isCorrect ? 'bg-green-100 text-green-800 border-green-400' : 'bg-red-100 text-red-800 border-red-400';
+
+                        return `
+                            <li class="p-3 rounded-lg border ${statusClass} text-sm shadow-sm">
+                                <p class="font-bold">Q${index + 1}: ${q.equation}</p>
+                                <p class="text-xs">Your Answer: <span class="font-mono">${userAns}</span></p>
+                                <p class="text-xs">Correct Answer: <span class="font-mono">${q.answer}</span></p>
+                                ${!isCorrect && userAns !== 'No Answer' ? `<p class="text-xs mt-1">Solution: ${q.solution.replace(/\\\\/g, ' &rarr; ')}</p>` : ''}
+                            </li>
+                        `;
+                    }).join('')}
+                </ul>
+            </div>
+             <div class="mt-8 flex flex-col space-y-4">
+                <button id="tts-report-btn" class="large-touch-btn flex items-center justify-center bg-blue-600 text-white font-bold rounded-xl shadow-lg hover:bg-blue-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                    </svg>
+                    Stop Reading
+                </button>
+                <button id="restart-quiz-btn" class="large-touch-btn flex items-center justify-center bg-purple-600 text-white font-bold rounded-xl shadow-lg hover:bg-purple-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0110.803 4.848.5.5 0 01-.13.37l-1.428 1.428a.5.5 0 01-.659.125A5.002 5.002 0 005 10a5.002 5.002 0 009.682-1.895.5.5 0 01.78-.184l1.428-1.428a.5.5 0 01.13-.37A9.002 9.002 0 004 5.101V3a1 1 0 011-1z" clip-rule="evenodd" />
+                    </svg>
+                    Restart Training
+                </button>
+            </div>
+        `;
+
+        mainView.innerHTML = finalReportText;
+
+        // 1. Auto-read the report
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(finalReportText, 'text/html');
+        // Strip out the answer review section for cleaner reading
+        const fullText = doc.body.textContent.trim().replace(/\s\s+/g, ' ');
+        const textToRead = fullText.substring(0, fullText.indexOf("Answer Review"));
+        fetchAndPlayTTS(textToRead, 'tts-report-btn');
+
+        // 2. Attach Restart listener
+        document.getElementById('restart-quiz-btn').addEventListener('click', resetQuizState);
+
+        // 3. Update the TTS button to act as a Stop button
+         document.getElementById('tts-report-btn').addEventListener('click', () => {
+             const player = document.getElementById('audioPlayer');
+             player.pause();
+             document.getElementById('tts-report-btn').innerHTML = `
+                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                     <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                 </svg>
+                 Reread Report
+             `;
+             document.getElementById('tts-report-btn').disabled = false;
+         });
+    }
+
+    // --- Initialization ---
+    document.addEventListener('DOMContentLoaded', () => {
+        setupNewQuiz(); // Initialize all state variables and shuffle questions
+        renderReport();
+    });
+
+</script>
+
+</body>
+</html>
